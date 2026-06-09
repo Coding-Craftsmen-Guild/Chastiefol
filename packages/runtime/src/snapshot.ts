@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, extname } from "node:path";
 import fg from "fast-glob";
@@ -18,6 +18,8 @@ export interface Snapshot {
   files: SnapshotFile[];
   stacks: string[];
 }
+
+const MAX_BYTES = 512 * 1024;
 
 const FRONTEND_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".html"]);
 const BACKEND_EXT = new Set([".cs"]);
@@ -40,6 +42,8 @@ export function buildSnapshot(root: string): Snapshot {
   if (existsSync(giPath)) ig.add(readFileSync(giPath, "utf8"));
   ig.add(["node_modules", ".git", "dist", "bin", "obj", ".runtime"]);
 
+  // dot: false intentionally skips hidden dirs (.git, .runtime, .nuxt, etc.);
+  // the ig.add list below is defence-in-depth for the common ignored dirs.
   const all = fg.sync("**/*", { cwd: root, dot: false, onlyFiles: true });
   const kept = all.filter((rel) => !ig.ignores(rel));
 
@@ -50,6 +54,15 @@ export function buildSnapshot(root: string): Snapshot {
     const lang = LANG_BY_EXT[ext];
     if (!lang) continue;
     const abs = join(root, rel);
+    // Skip oversized files (e.g. minified vendor bundles in wwwroot/public/static
+    // that carry a code extension but aren't real source). 512 KB threshold.
+    let size: number;
+    try {
+      size = statSync(abs).size;
+    } catch {
+      continue; // unreadable (broken symlink, perms) — skip
+    }
+    if (size > MAX_BYTES) continue;
     const buf = readFileSync(abs);
     files.push({
       relPath: rel.split("\\").join("/"),
@@ -57,7 +70,7 @@ export function buildSnapshot(root: string): Snapshot {
       layer: layerFor(ext),
       language: lang,
       hash: createHash("sha1").update(buf).digest("hex"),
-      size: buf.length,
+      size,
     });
     stacks.add(lang === "scss" ? "css" : lang);
   }

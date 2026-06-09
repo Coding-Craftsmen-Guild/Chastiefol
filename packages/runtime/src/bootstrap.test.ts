@@ -15,7 +15,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe("bootstrap", () => {
   it("writes all runtime artifacts and a manifest", () => {
     const result = bootstrap(root);
-    for (const rel of ["manifest.json","snapshot.json","architecture.md","cache/cache-boundaries.json","memory/index.json","routing/routing-table.json"]) {
+    for (const rel of ["manifest.json","snapshot.json","architecture.md","cache/cache-boundaries.json","cache/cache-manifest.json","memory/index.json","memory/project.md","routing/routing-table.json"]) {
       expect(existsSync(artifact(root, ...rel.split("/")))).toBe(true);
     }
     const manifest = JSON.parse(readFileSync(artifact(root, "manifest.json"), "utf8"));
