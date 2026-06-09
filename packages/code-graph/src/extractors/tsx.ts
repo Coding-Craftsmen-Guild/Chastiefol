@@ -33,52 +33,63 @@ export class TsxProvider implements ExtractorProvider {
     const fileUid = uid(file.layer, "File", file.relPath, file.relPath);
     nodes.push({ uid: fileUid, kind: "File", layer: file.layer, name: file.relPath, path: file.relPath });
 
-    const addComponent = (name: string, isDefault: boolean, body: ts.Node) => {
-      if (!returnsJsx(body)) return false;
+    // Returns the uid of the created node if successful, undefined otherwise.
+    const addComponent = (name: string, isDefault: boolean, body: ts.Node): string | undefined => {
+      if (!returnsJsx(body)) return undefined;
       const u = uid(file.layer, "Component", file.relPath, name);
       nodes.push({ uid: u, kind: "Component", layer: file.layer, name, path: file.relPath, props: { isDefault } });
-      return true;
+      return u;
     };
-    const addFunction = (name: string) => {
+    const addFunction = (name: string): string => {
       const u = uid(file.layer, "Function", file.relPath, name);
       nodes.push({ uid: u, kind: "Function", layer: file.layer, name, path: file.relPath });
+      return u;
     };
 
-    const visit = (node: ts.Node) => {
+    // ownerUid: the uid of the nearest enclosing component/function, or fileUid at module top-level.
+    const visit = (node: ts.Node, ownerUid: string) => {
       if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        // Imports are always file-level
         unresolved.push({ type: "IMPORTS", fromUid: fileUid, target: node.moduleSpecifier.text });
       }
       if (ts.isFunctionDeclaration(node) && node.name) {
         const name = node.name.text;
         const isDefault = !!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
-        if (!addComponent(name, isDefault, node)) addFunction(name);
+        const newOwner = addComponent(name, isDefault, node) ?? addFunction(name);
+        // Recurse into children with the new owner uid
+        ts.forEachChild(node, (child) => visit(child, newOwner));
+        return; // already recursed
       }
       if (ts.isVariableStatement(node)) {
         for (const decl of node.declarationList.declarations) {
           if (ts.isIdentifier(decl.name) && decl.initializer &&
               (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))) {
-            if (!addComponent(decl.name.text, false, decl.initializer)) addFunction(decl.name.text);
+            const name = decl.name.text;
+            const newOwner = addComponent(name, false, decl.initializer) ?? addFunction(name);
+            // Recurse into the initializer (function body) with the new owner uid
+            ts.forEachChild(decl.initializer, (child) => visit(child, newOwner));
+            return; // already recursed for this statement
           }
         }
       }
       if (ts.isCallExpression(node)) {
         const expr = node.expression;
         if (ts.isIdentifier(expr) && HOOK_RE.test(expr.text)) {
-          unresolved.push({ type: "USES_HOOK", fromUid: fileUid, target: expr.text });
+          unresolved.push({ type: "USES_HOOK", fromUid: ownerUid, target: expr.text });
         }
         const isFetch = ts.isIdentifier(expr) && expr.text === "fetch";
         const isAxios = ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && expr.expression.text === "axios";
         if (isFetch || isAxios) {
           const arg = node.arguments[0];
           if (arg && ts.isStringLiteral(arg)) {
-            unresolved.push({ type: "REQUESTS_API", fromUid: fileUid, target: arg.text,
+            unresolved.push({ type: "REQUESTS_API", fromUid: ownerUid, target: arg.text,
               props: isAxios && ts.isPropertyAccessExpression(expr) ? { method: expr.name.text } : {} });
           }
         }
       }
-      ts.forEachChild(node, visit);
+      ts.forEachChild(node, (child) => visit(child, ownerUid));
     };
-    visit(sf);
+    visit(sf, fileUid);
 
     return { file: file.relPath, nodes, edges: [], unresolved };
   }

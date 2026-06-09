@@ -54,4 +54,13 @@ describe("TsxProvider", () => {
     expect(imports).toContain("react");
     expect(imports).toContain("./client");
   });
+
+  it("attributes hooks and API calls to the enclosing component, not the file", () => {
+    const frag = p.extract(file("OrderList.tsx"), SOURCE);
+    const comp = frag.nodes.find((n) => n.kind === "Component")!;
+    const hookRef = frag.unresolved.find((u) => u.type === "USES_HOOK" && u.target === "useState")!;
+    const apiRef = frag.unresolved.find((u) => u.type === "REQUESTS_API")!;
+    expect(hookRef.fromUid).toBe(comp.uid);
+    expect(apiRef.fromUid).toBe(comp.uid);
+  });
 });

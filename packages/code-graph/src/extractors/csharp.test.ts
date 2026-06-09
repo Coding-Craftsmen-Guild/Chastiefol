@@ -20,6 +20,24 @@ public class OrdersController : ControllerBase
 }
 `;
 
+const SOURCE2 = `
+[ApiController]
+[Route("api/orders")]
+public class OrdersController : ControllerBase
+{
+    [HttpGet("{id}")]
+    public IActionResult Get(int id) => Ok();
+}
+
+[ApiController]
+[Route("api/products")]
+public class ProductsController : ControllerBase
+{
+    [HttpPost]
+    public IActionResult Create() => Ok();
+}
+`;
+
 describe("CSharpProvider", () => {
   const p = new CSharpProvider();
 
@@ -52,5 +70,18 @@ describe("CSharpProvider", () => {
     const frag = p.extract(file("OrdersController.cs"), SOURCE);
     const ext = frag.unresolved.find((u) => u.type === "EXTENDS");
     expect(ext?.target).toBe("ControllerBase");
+  });
+
+  it("attributes endpoints to the correct controller in a multi-controller file", () => {
+    const frag = p.extract(file("Controllers.cs"), SOURCE2);
+    const endpoints = frag.nodes.filter((n) => n.kind === "Endpoint");
+    const ordersEps = endpoints.filter((e) => e.props?.controller === "OrdersController");
+    const productsEps = endpoints.filter((e) => e.props?.controller === "ProductsController");
+    expect(ordersEps.length).toBe(1);
+    expect(ordersEps[0].props?.route).toBe("api/orders/{id}");
+    expect(productsEps.length).toBe(1);
+    expect(productsEps[0].props?.route).toBe("api/products");
+    // cross-contamination check:
+    expect(endpoints.length).toBe(2);
   });
 });
