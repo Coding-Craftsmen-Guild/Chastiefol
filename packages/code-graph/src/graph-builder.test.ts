@@ -40,4 +40,12 @@ describe("GraphBuilder", () => {
     await gb.clearGraph();
     expect(store.queries.at(-1)!.cypher).toMatch(/DETACH DELETE/);
   });
+  it("upsertNode includes kind in the stored props (not just labels)", async () => {
+    const store = new FakeStore();
+    const gb = new GraphBuilder(store as any);
+    await gb.upsertNode(node);
+    const q = store.queries.at(-1)!;
+    const props = q.params?.props as Record<string, unknown>;
+    expect(props.kind).toBe("Service");
+  });
 });

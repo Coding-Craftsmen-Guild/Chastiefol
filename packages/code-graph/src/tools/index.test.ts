@@ -2,8 +2,9 @@ import { describe, it, expect } from "vitest";
 import { getDependencies, getCallers, getImpactAnalysis, getFrontendToBackendChain, getApiFlow, analyzeRepository } from "./index.js";
 
 class FakeStore {
+  lastCypher = "";
   constructor(private rows: Record<string, unknown>[]) {}
-  async runQuery() { return this.rows; }
+  async runQuery(cypher: string) { this.lastCypher = cypher; return this.rows; }
   async initSchema() {} async upsertNode() {} async upsertEdge() {}
   async batchInsert() {} async clearGraph() {} async incrementalUpdate() {} async close() {}
 }
@@ -32,5 +33,11 @@ describe("claude tools", () => {
     const store = new FakeStore([{ label: "Component", count: 3 }]);
     const out = await analyzeRepository(store as any);
     expect(Array.isArray(out.nodeCounts)).toBe(true);
+  });
+  it("analyzeRepository groups by node kind property, not the base :Node label", async () => {
+    const store = new FakeStore([{ label: "Component", count: 3 }]);
+    await analyzeRepository(store as any);
+    expect(store.lastCypher).toContain("n.kind AS label");
+    expect(store.lastCypher).not.toContain("head(labels");
   });
 });

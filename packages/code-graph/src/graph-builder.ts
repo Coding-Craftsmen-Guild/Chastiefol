@@ -11,7 +11,7 @@ export class GraphBuilder {
 
   async upsertNode(node: GraphNode): Promise<void> {
     const labels = labelsFor(node.kind, node.layer);
-    const props = { uid: node.uid, name: node.name, path: node.path, layer: node.layer, ...(node.props ?? {}) };
+    const props = { ...(node.props ?? {}), uid: node.uid, kind: node.kind, name: node.name, path: node.path, layer: node.layer };
     await this.store.runQuery(
       `MERGE (n:${labels} {uid: $uid}) SET n += $props`,
       { uid: node.uid, props },
