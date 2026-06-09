@@ -7,11 +7,11 @@ const program = new Command();
 program.name("runtime").description("Runtime Orchestrator: generate the .runtime/ OS layer").version("0.1.0");
 
 program.command("bootstrap").argument("[path]", "repo root", ".").action((path) => {
-  const result = bootstrap(resolve(path));
+  const result = bootstrap(resolve(path), new Date().toISOString());
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 });
 program.command("init").argument("[path]", "repo root", ".").action((path) => {
-  const result = bootstrap(resolve(path));
+  const result = bootstrap(resolve(path), new Date().toISOString());
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 });
 program.command("snapshot").argument("[path]", "repo root", ".").action((path) => {
