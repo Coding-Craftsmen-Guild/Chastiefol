@@ -20,6 +20,9 @@ npm-debug.log*
 .env.local
 .env.*.local
 
+# Git worktrees (isolated workspaces)
+.worktrees/
+
 # Editor / OS
 .DS_Store
 Thumbs.db
