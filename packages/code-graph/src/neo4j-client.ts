@@ -5,6 +5,17 @@ import { GraphBuilder } from "./graph-builder.js";
 
 export interface Neo4jConfig { uri: string; user: string; password: string; }
 
+function toPlain(value: unknown): unknown {
+  if (neo4j.isInt(value)) return (value as any).toNumber();
+  if (Array.isArray(value)) return value.map(toPlain);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = toPlain(v);
+    return out;
+  }
+  return value;
+}
+
 export class Neo4jClient implements GraphStore {
   private driver: Driver;
   private builder: GraphBuilder;
@@ -18,7 +29,7 @@ export class Neo4jClient implements GraphStore {
     const session = this.driver.session();
     try {
       const res = await session.run(cypher, params);
-      return res.records.map((r) => r.toObject() as Record<string, unknown>);
+      return res.records.map((r) => toPlain(r.toObject()) as Record<string, unknown>);
     } finally {
       await session.close();
     }

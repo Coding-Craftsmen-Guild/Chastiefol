@@ -23,5 +23,5 @@ d("live Neo4j integration", () => {
     } finally {
       await store.close();
     }
-  });
+  }, 60000);  // 60s timeout for live connect+index+query
 });
