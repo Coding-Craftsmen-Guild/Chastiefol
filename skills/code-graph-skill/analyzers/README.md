@@ -84,6 +84,21 @@ The full route of an endpoint is the controller-level `[Route]` prefix concatena
 
 ---
 
+## Emitted edge coverage
+
+The tables above show what each extractor emits. Not all declared relationship types produce resolved graph edges. A summary of what is and is not currently produced:
+
+**Produced as resolved edges:** `REQUESTS_API`, `HANDLED_BY`, `DEPENDS_ON`, `EXTENDS`.
+
+**Declared but not currently produced:**
+- `CALLS`, `RENDERS`, `EXPORTS`, `CONTAINS` — not emitted by any extractor.
+- `USES_HOOK` — emitted as unresolved refs by the TSX extractor, but no `Hook` nodes are created, so all refs drop.
+- `IMPORTS` — emitted as unresolved refs (module specifier strings by tsx.ts; script `src` values by html.ts), but module specifier strings do not match any node name, so these refs drop.
+- `STYLES_WITH` — emitted as unresolved refs by html.ts (`<link href>`). Resolves only if the href exactly matches the stored `relPath` of a `StyleFile` node, which is rare in practice.
+- `IMPLEMENTS` — emitted as unresolved refs by csharp.ts and consumed internally to satisfy `DEPENDS_ON` lookups, but the `IMPLEMENTS` edge itself is not written to the graph.
+
+The `watch` command performs a debounced (300 ms) **full graph refresh**, not true per-file incremental updates, because `REQUESTS_API` cross-layer resolution requires the complete fragment set from all files.
+
 ## Documented limitations
 
 The following limitations apply to the current extractors and are known, not bugs:

@@ -150,6 +150,30 @@ node packages/cli/dist/code-graph-cli.js query . --tool getApiFlow --symbol "api
 
 ---
 
+## Current coverage
+
+The edges produced today by the extractors and resolvers are:
+
+- **REQUESTS_API** — React component/function `fetch`/`axios` call matched to a C# endpoint route.
+- **HANDLED_BY** — C# `Endpoint` → `Controller`.
+- **DEPENDS_ON** — C# constructor injection: `Controller`/`Service` → `Service`.
+- **EXTENDS** — C# class inheritance.
+
+The following relationship types appear in the schema vocabulary but are **not currently emitted** as resolved graph edges:
+
+- **CALLS**, **RENDERS**, **CONTAINS** — not emitted by any extractor.
+- **EXPORTS** — not emitted by any extractor.
+- **USES_HOOK** — emitted as an unresolved ref by the TSX extractor, but no `Hook` nodes are created, so all refs drop during resolution.
+- **STYLES_WITH** — emitted as an unresolved ref by the HTML extractor (`<link href>`), but rarely resolves because the href must exactly match a stored `StyleFile` relPath.
+- **IMPORTS** — emitted as unresolved refs (module specifier strings), but module specifier strings do not match node names, so effectively all drop.
+- **IMPLEMENTS** — emitted as an unresolved ref by the C# extractor, but the resolution pass uses it only to satisfy `DEPENDS_ON` lookups; the `IMPLEMENTS` edge itself is not written to the graph.
+
+See [neo4j-schema.md](./neo4j-schema.md) for the full emitted-vs-declared reference table.
+
+### Watch mode semantics
+
+The `watch` command uses a **debounced full graph refresh** (300 ms window). It does NOT perform true per-file incremental updates. `REQUESTS_API` edges are cross-layer — they match frontend URL literals against all backend `Endpoint` nodes — so a correct incremental update would require re-running cross-layer resolution over the full fragment set regardless. The debounce window coalesces rapid saves into one rebuild cycle.
+
 ## Companion documentation
 
 | Document | Purpose |
