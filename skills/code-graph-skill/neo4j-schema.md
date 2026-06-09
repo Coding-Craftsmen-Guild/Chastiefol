@@ -16,7 +16,9 @@ Every node in the graph carries three labels simultaneously: `:Node`, the kind l
 |---|---|---|
 | Base | `Node` | Universal — every node in the graph |
 | Kind | see table below | What the node structurally is |
-| Layer | `Frontend`, `Backend`, `Style`, `External` | Which layer of the stack it belongs to |
+| Layer | `Frontend`, `Backend`, `Shared` | Which layer of the stack it belongs to |
+
+Layer values are `frontend`, `backend`, and `shared` (the `Layer` type). In practice the current extractors tag TypeScript/TSX/JS/JSX/CSS/SCSS/HTML files as `frontend` and C# files as `backend`. The capitalized label forms are `Frontend`, `Backend`, `Shared`. There is no `Style` or `External` layer.
 
 ### Node kind reference
 
@@ -44,10 +46,10 @@ Every node stores at minimum:
 | Property | Type | Description |
 |---|---|---|
 | `uid` | string | SHA-1 hash: `sha1(layer:kind:path:name)` — primary identity |
-| `kind` | string | Lowercase kind string (e.g. `"service"`) |
+| `kind` | string | Capitalized kind string, exactly matching the NodeKind label (e.g. `"Service"`, `"Controller"`, `"Component"`) |
 | `name` | string | Symbol name |
 | `path` | string | Absolute or repo-relative file path |
-| `layer` | string | Stack layer: `frontend`, `backend`, `style`, `external` |
+| `layer` | string | Stack layer: `frontend`, `backend`, or `shared` |
 
 ## Uid idempotency rule
 
@@ -76,6 +78,48 @@ Indexing the same repository twice produces identical nodes. Re-indexing a chang
 | `IMPLEMENTS` | Class / Service → Class (interface) | Interface implementation |
 | `CONTAINS` | Folder / File → Symbol | Containment (file owns its top-level declarations) |
 
+## Emitted vs. declared
+
+The `EDGE_TYPES` and `NODE_KINDS` constants define the full **schema vocabulary**. The current extractors produce only a **subset** of that vocabulary. The table below documents exactly what is produced today versus what is reserved for future extractors.
+
+### Node kinds
+
+| Kind | Currently emitted? | Extractor |
+|---|---|---|
+| `File` | YES | tsx.ts, csharp.ts, html.ts |
+| `Component` | YES | tsx.ts |
+| `Function` | YES | tsx.ts |
+| `Controller` | YES | csharp.ts |
+| `Service` | YES | csharp.ts |
+| `Class` | YES | csharp.ts (any C# class that is neither a Controller nor a Service) |
+| `Endpoint` | YES | csharp.ts |
+| `Template` | YES | html.ts |
+| `StyleFile` | YES | css.ts |
+| `Hook` | **NOT emitted** | No extractor creates `Hook` nodes. The TSX extractor emits `USES_HOOK` unresolved refs for `use`-prefixed calls, but never creates the target `Hook` node — so all `USES_HOOK` refs drop during resolution. |
+| `ExternalDependency` | **NOT emitted** | No extractor creates `ExternalDependency` nodes. TSX emits `IMPORTS` unresolved refs with module specifier strings (e.g. `"react"`, `"./client"`) as targets, but no node has those strings as its `name`, so all `IMPORTS` refs drop during resolution. |
+| `Project` | **NOT emitted** | Declared in schema, reserved for future use. |
+| `Folder` | **NOT emitted** | Declared in schema, reserved for future use. |
+| `Module` | **NOT emitted** | Declared in schema, reserved for future use. |
+
+### Edges
+
+| Relationship | Currently produced as resolved edges? | Notes |
+|---|---|---|
+| `REQUESTS_API` | YES | Resolved by `resolveCrossLayer()` via route-template matching (URL path vs. C# `[HttpVerb]` route). |
+| `HANDLED_BY` | YES | Emitted as unresolved ref by csharp.ts; resolved by `resolveLocalRefs()` via controller class name lookup. |
+| `DEPENDS_ON` | YES | Emitted as unresolved ref by csharp.ts (constructor params); resolved by `resolveLocalRefs()` via `implementorByInterface` or direct name lookup. |
+| `EXTENDS` | YES | Emitted as unresolved ref by csharp.ts (non-`I`-prefixed bases); resolved by `resolveLocalRefs()` via name lookup. |
+| `IMPLEMENTS` | YES | Emitted as unresolved ref by csharp.ts (`I`-prefixed bases); `resolveLocalRefs()` records the implementor but `IMPLEMENTS` itself is **skipped** in the resolution pass (the ref is used only to satisfy `DEPENDS_ON` lookups). As a result `IMPLEMENTS` edges are **not written** to the graph. |
+| `IMPORTS` | **NOT produced** | Emitted as unresolved ref by tsx.ts (module specifier strings) and html.ts (script `src` values). `resolveLocalRefs()` attempts name lookup but module specifier strings do not match any node name, so these refs drop. |
+| `USES_HOOK` | **NOT produced** | Emitted as unresolved ref by tsx.ts. No `Hook` nodes exist to resolve to, so all `USES_HOOK` refs drop. |
+| `STYLES_WITH` | **NOT produced** | Emitted as unresolved ref by html.ts (`<link href="...">` values). `resolveLocalRefs()` attempts name lookup on the href string; `StyleFile` nodes use `file.relPath` as their `name`, so an exact path match would theoretically resolve, but in practice the bare href rarely equals the stored relPath. Effectively drops. |
+| `CALLS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
+| `RENDERS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
+| `EXPORTS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
+| `CONTAINS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
+
+**Summary of the cross-layer chain:** The production path today is `Component -[REQUESTS_API]-> Endpoint -[HANDLED_BY]-> Controller -[DEPENDS_ON]-> Service`, plus `EXTENDS` on C# class hierarchies. This is the chain exercised by `getFrontendToBackendChain` and `getApiFlow`.
+
 ## Schema statements
 
 The following DDL is executed by `node packages/cli/dist/code-graph-cli.js init .`. All statements are idempotent (`IF NOT EXISTS`).
@@ -102,9 +146,6 @@ CREATE INDEX fn_name IF NOT EXISTS FOR (fn:Function) ON (fn.name)
 
 ## Incremental update (watch mode)
 
-The `watch` command monitors the filesystem. When a file changes:
+The `watch` command monitors the filesystem. When a file changes, a 300 ms debounce timer fires and performs a **full graph refresh** (clear + reinsert all nodes and edges). This approach is used rather than true per-file incremental updates because `REQUESTS_API` edges are cross-layer: correctly rebuilding them requires matching frontend URL literals against all backend `Endpoint` nodes across the entire codebase. A single-file update cannot reconstruct these edges accurately.
 
-1. All nodes with `path` matching the changed file are **DETACH DELETE**d (edges are removed automatically).
-2. The extractor for that file type re-runs and re-MERGEs nodes and edges.
-
-The graph therefore reflects the current state of each file without requiring a full re-index.
+The graph therefore reflects the current state of the repository after each debounce window, with all cross-layer edges intact. For an immediate point-in-time snapshot, run `index .` manually.
