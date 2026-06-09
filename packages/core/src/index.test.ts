@@ -6,6 +6,10 @@ describe("core barrel", () => {
     expect(typeof core.uid).toBe("function");
     expect(core.LAYERS.length).toBe(3);
     expect(typeof core.createLogger).toBe("function");
+    expect(Array.isArray(core.NODE_KINDS)).toBe(true);
+    expect(Array.isArray(core.EDGE_TYPES)).toBe(true);
+    expect(core.NODE_KINDS).toContain("Controller");
+    expect(core.EDGE_TYPES).toContain("REQUESTS_API");
   });
   it("logger respects level", () => {
     const lines: string[] = [];

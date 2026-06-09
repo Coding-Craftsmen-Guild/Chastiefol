@@ -14,4 +14,12 @@ describe("uid", () => {
   it("returns a 40-char hex sha1", () => {
     expect(uid("frontend","Component","a.tsx","A")).toMatch(/^[0-9a-f]{40}$/);
   });
+  it("differs when layer differs", () => {
+    expect(uid("frontend","Service","src/A.cs","A"))
+      .not.toEqual(uid("backend","Service","src/A.cs","A"));
+  });
+  it("differs when kind differs", () => {
+    expect(uid("backend","Service","src/A.cs","A"))
+      .not.toEqual(uid("backend","Controller","src/A.cs","A"));
+  });
 });
