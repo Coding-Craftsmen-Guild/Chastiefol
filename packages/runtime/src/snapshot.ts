@@ -2,8 +2,13 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, extname } from "node:path";
 import fg from "fast-glob";
-import ignore from "ignore";
+import ignoreFactory, { type Ignore } from "ignore";
 import type { Layer } from "@chastiefol/core";
+
+// `ignore` ships its default export as a function merged with a namespace. Under
+// NodeNext module resolution the default-import type loses its call signature
+// (TS2349), so we narrow it back to the documented factory signature here.
+const ignore = ignoreFactory as unknown as (options?: object) => Ignore;
 
 export interface SnapshotFile {
   relPath: string;
