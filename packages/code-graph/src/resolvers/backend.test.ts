@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { resolveLocalRefs } from "./resolve-local.js";
+import { resolveBackend } from "./backend.js";
+import { buildSymbolTable } from "../symbol-table.js";
 import type { RawGraphFragment } from "@chastiefol/core";
 import { uid } from "@chastiefol/core";
 
@@ -28,13 +29,16 @@ const frags: RawGraphFragment[] = [
   },
 ];
 
-describe("resolveLocalRefs", () => {
-  it("resolves HANDLED_BY endpoint->controller by name", () => {
-    const edges = resolveLocalRefs(frags);
+describe("resolveBackend", () => {
+  const table = buildSymbolTable(frags);
+  const edges = resolveBackend(frags, table);
+  it("resolves HANDLED_BY endpoint->controller", () => {
     expect(edges.some((e) => e.type === "HANDLED_BY" && e.fromUid === epUid && e.toUid === ctrlUid)).toBe(true);
   });
-  it("resolves DEPENDS_ON to the implementing service via interface name", () => {
-    const edges = resolveLocalRefs(frags);
+  it("resolves DEPENDS_ON to implementing service via interface", () => {
     expect(edges.some((e) => e.type === "DEPENDS_ON" && e.fromUid === ctrlUid && e.toUid === svcUid)).toBe(true);
+  });
+  it("does not emit an IMPLEMENTS edge when the interface has no node", () => {
+    expect(edges.filter((e) => e.type === "IMPLEMENTS")).toEqual([]);
   });
 });

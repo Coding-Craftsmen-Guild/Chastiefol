@@ -16,9 +16,12 @@ The indexer ships four language extractors. Each extractor reads a file type, id
 |---|---|---|
 | React function component (capitalized function returning JSX) | `Component` | — |
 | React hook (`use`-prefixed function) | `Hook` | — |
-| `import` statement | — | `IMPORTS` from the containing file to the target module or `ExternalDependency` |
-| JSX element render (`<OtherComponent />`) | — | `RENDERS` from the enclosing component to the target `Component` |
-| `useHook()` call inside a component | — | `USES_HOOK` from the component to the `Hook` |
+| `export` statement | `Module` (for the file) | `EXPORTS` from the file/module to each exported symbol node |
+| `import` statement | `ExternalDependency` (bare specifiers) | `IMPORTS` from the containing file to the target `File` (relative) or `ExternalDependency` (bare specifier) |
+| JSX element render (`<OtherComponent />`) | — | `RENDERS` from the enclosing component to the target `Component`; ambiguous names are dropped; intrinsic lowercase tags are ignored |
+| `useHook()` call inside a component | `Hook` (library hook, if not in repo) | `USES_HOOK` from the component to the in-repo or library `Hook`; also emits `CALLS` for in-repo hooks |
+| Direct function call to an imported or same-file function | — | `CALLS` from the calling symbol to the callee; ambiguous cross-file matches with no import are dropped |
+| `className="..."` on a JSX element | — | `STYLES_WITH` from the component to the `StyleFile` defining that class |
 | `fetch(url)` or `axios.get/post/...(url)` with a string literal URL | — | `REQUESTS_API` from the component to the matched `Endpoint` |
 
 ### API request matching
@@ -44,8 +47,9 @@ Hook attribution is component-scoped: a hook call inside a component body is att
 | `[HttpGet]`, `[HttpPost]`, `[HttpPut]`, `[HttpDelete]`, `[HttpPatch]` on a method | `Endpoint` (with `method` and `route` properties) | `HANDLED_BY` from `Endpoint` to `Controller` |
 | Class suffixed with `Service` | `Service` | — |
 | Constructor parameter typed as an interface or class | — | `DEPENDS_ON` from the enclosing `Controller` or `Service` to the injected `Service` |
+| `_field.Method()` call on an injected DI field | — | `CALLS` from the enclosing class to the implementor class mapped via the interface→implementor DI map; class-to-class granularity (not method-level) |
 | `: BaseClass` inheritance | — | `EXTENDS` from the class to its base |
-| `: IInterface` implementation | — | `IMPLEMENTS` from the class to the interface |
+| `: IInterface` implementation | — | `IMPLEMENTS` (internal only — consumed to satisfy `DEPENDS_ON` resolution; the edge is not written to the graph unless the interface has its own node) |
 
 ### Route construction
 
@@ -64,8 +68,9 @@ The full route of an endpoint is the controller-level `[Route]` prefix concatena
 | Construct | Node emitted | Edges emitted |
 |---|---|---|
 | HTML file | `Template` | — |
-| `<script src="...">` | — | `IMPORTS` from the `Template` to the script file path |
-| `<link href="...">` (stylesheet) | — | `STYLES_WITH` from the `Template` to the CSS/SCSS file path |
+| `<script src="...">` | — | `IMPORTS` from the `Template` to the script `File` node |
+| `<link href="...">` (stylesheet) | — | `STYLES_WITH` from the `Template` to the `StyleFile` node |
+| `class="..."` attribute | — | `STYLES_WITH` from the `Template` to the `StyleFile` defining that CSS class |
 
 ---
 
@@ -86,16 +91,22 @@ The full route of an endpoint is the controller-level `[Route]` prefix concatena
 
 ## Emitted edge coverage
 
-The tables above show what each extractor emits. Not all declared relationship types produce resolved graph edges. A summary of what is and is not currently produced:
+The full edge vocabulary is now produced as resolved graph edges:
 
-**Produced as resolved edges:** `REQUESTS_API`, `HANDLED_BY`, `DEPENDS_ON`, `EXTENDS`.
+**All 11 relationship types are emitted:**
+- `CONTAINS` — project/folder/file containment tree, produced by the indexer bootstrap.
+- `IMPORTS` — tsx.ts emits for relative imports (→ `File`) and bare specifiers (→ `ExternalDependency`); html.ts emits for `<script src>` (→ `File`).
+- `EXPORTS` — tsx.ts emits for every exported symbol; also creates a `Module` node for the exporting file.
+- `CALLS` — tsx.ts emits for same-file and import-resolved function calls; csharp.ts emits for `_field.Method()` DI dispatch (class-to-class, not method-level). In-repo hook calls also emit `CALLS` in addition to `USES_HOOK`. Ambiguous cross-file matches (no import) are dropped.
+- `RENDERS` — tsx.ts emits for JSX `<Component/>` usage resolved to exactly one `Component` node; ambiguous names and intrinsic lowercase tags are dropped.
+- `USES_HOOK` — tsx.ts emits for `useX()` calls; resolves to an in-repo `Hook` node or a shared library `Hook` node (`props.library: true`) for third-party hooks.
+- `STYLES_WITH` — tsx.ts emits for `className="..."` in JSX; html.ts emits for `class="..."` and `<link href>` in HTML.
+- `REQUESTS_API` — tsx.ts emits for `fetch`/`axios` calls matched to C# endpoint routes.
+- `HANDLED_BY` — csharp.ts emits for `Endpoint` → `Controller`.
+- `DEPENDS_ON` — csharp.ts emits for constructor-injected parameters.
+- `EXTENDS` — csharp.ts emits for class inheritance.
 
-**Declared but not currently produced:**
-- `CALLS`, `RENDERS`, `EXPORTS`, `CONTAINS` — not emitted by any extractor.
-- `USES_HOOK` — emitted as unresolved refs by the TSX extractor, but no `Hook` nodes are created, so all refs drop.
-- `IMPORTS` — emitted as unresolved refs (module specifier strings by tsx.ts; script `src` values by html.ts), but module specifier strings do not match any node name, so these refs drop.
-- `STYLES_WITH` — emitted as unresolved refs by html.ts (`<link href>`). Resolves only if the href exactly matches the stored `relPath` of a `StyleFile` node, which is rare in practice.
-- `IMPLEMENTS` — emitted as unresolved refs by csharp.ts and consumed internally to satisfy `DEPENDS_ON` lookups, but the `IMPLEMENTS` edge itself is not written to the graph.
+**IMPLEMENTS** is internal only: consumed by the resolver to satisfy `DEPENDS_ON` lookups; the edge is not written to the graph unless the interface itself has a node.
 
 The `watch` command performs a debounced (300 ms) **full graph refresh**, not true per-file incremental updates, because `REQUESTS_API` cross-layer resolution requires the complete fragment set from all files.
 

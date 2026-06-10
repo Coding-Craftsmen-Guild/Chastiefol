@@ -80,45 +80,58 @@ Indexing the same repository twice produces identical nodes. Re-indexing a chang
 
 ## Emitted vs. declared
 
-The `EDGE_TYPES` and `NODE_KINDS` constants define the full **schema vocabulary**. The current extractors produce only a **subset** of that vocabulary. The table below documents exactly what is produced today versus what is reserved for future extractors.
+The `EDGE_TYPES` and `NODE_KINDS` constants define the full **schema vocabulary**. The tables below document exactly what is produced by the current extractors.
 
 ### Node kinds
 
-| Kind | Currently emitted? | Extractor |
+All 14 node kinds are now instantiated:
+
+| Kind | Emitted? | Extractor |
 |---|---|---|
+| `Project` | YES | indexer bootstrap — one node per indexed root |
+| `Folder` | YES | indexer bootstrap — one node per directory in the project tree |
 | `File` | YES | tsx.ts, csharp.ts, html.ts |
+| `Module` | YES | tsx.ts — created for files that export at least one symbol |
 | `Component` | YES | tsx.ts |
+| `Hook` | YES | tsx.ts — in-repo `use`-prefixed functions get a `Hook` node; unknown hooks (e.g. `useState`) get a shared library `Hook` node with `props.library: true` |
 | `Function` | YES | tsx.ts |
+| `Class` | YES | csharp.ts — any C# class that is neither a `Controller` nor a `Service` |
 | `Controller` | YES | csharp.ts |
 | `Service` | YES | csharp.ts |
-| `Class` | YES | csharp.ts (any C# class that is neither a Controller nor a Service) |
 | `Endpoint` | YES | csharp.ts |
 | `Template` | YES | html.ts |
 | `StyleFile` | YES | css.ts |
-| `Hook` | **NOT emitted** | No extractor creates `Hook` nodes. The TSX extractor emits `USES_HOOK` unresolved refs for `use`-prefixed calls, but never creates the target `Hook` node — so all `USES_HOOK` refs drop during resolution. |
-| `ExternalDependency` | **NOT emitted** | No extractor creates `ExternalDependency` nodes. TSX emits `IMPORTS` unresolved refs with module specifier strings (e.g. `"react"`, `"./client"`) as targets, but no node has those strings as its `name`, so all `IMPORTS` refs drop during resolution. |
-| `Project` | **NOT emitted** | Declared in schema, reserved for future use. |
-| `Folder` | **NOT emitted** | Declared in schema, reserved for future use. |
-| `Module` | **NOT emitted** | Declared in schema, reserved for future use. |
+| `ExternalDependency` | YES | tsx.ts — one node per unique bare package specifier (e.g. `react`, `@scope/pkg`); deduped by package name |
 
 ### Edges
 
-| Relationship | Currently produced as resolved edges? | Notes |
-|---|---|---|
-| `REQUESTS_API` | YES | Resolved by `resolveCrossLayer()` via route-template matching (URL path vs. C# `[HttpVerb]` route). |
-| `HANDLED_BY` | YES | Emitted as unresolved ref by csharp.ts; resolved by `resolveLocalRefs()` via controller class name lookup. |
-| `DEPENDS_ON` | YES | Emitted as unresolved ref by csharp.ts (constructor params); resolved by `resolveLocalRefs()` via `implementorByInterface` or direct name lookup. |
-| `EXTENDS` | YES | Emitted as unresolved ref by csharp.ts (non-`I`-prefixed bases); resolved by `resolveLocalRefs()` via name lookup. |
-| `IMPLEMENTS` | YES | Emitted as unresolved ref by csharp.ts (`I`-prefixed bases); `resolveLocalRefs()` records the implementor but `IMPLEMENTS` itself is **skipped** in the resolution pass (the ref is used only to satisfy `DEPENDS_ON` lookups). As a result `IMPLEMENTS` edges are **not written** to the graph. |
-| `IMPORTS` | **NOT produced** | Emitted as unresolved ref by tsx.ts (module specifier strings) and html.ts (script `src` values). `resolveLocalRefs()` attempts name lookup but module specifier strings do not match any node name, so these refs drop. |
-| `USES_HOOK` | **NOT produced** | Emitted as unresolved ref by tsx.ts. No `Hook` nodes exist to resolve to, so all `USES_HOOK` refs drop. |
-| `STYLES_WITH` | **NOT produced** | Emitted as unresolved ref by html.ts (`<link href="...">` values). `resolveLocalRefs()` attempts name lookup on the href string; `StyleFile` nodes use `file.relPath` as their `name`, so an exact path match would theoretically resolve, but in practice the bare href rarely equals the stored relPath. Effectively drops. |
-| `CALLS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
-| `RENDERS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
-| `EXPORTS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
-| `CONTAINS` | **NOT produced** | Declared in schema vocabulary, not emitted by any current extractor. |
+All 11 relationship types are produced as resolved edges:
 
-**Summary of the cross-layer chain:** The production path today is `Component -[REQUESTS_API]-> Endpoint -[HANDLED_BY]-> Controller -[DEPENDS_ON]-> Service`, plus `EXTENDS` on C# class hierarchies. This is the chain exercised by `getFrontendToBackendChain` and `getApiFlow`.
+| Relationship | Produced? | Notes |
+|---|---|---|
+| `CONTAINS` | YES | Forms the tree `Project → root Folder → Folder(s) → File → symbols`. |
+| `IMPORTS` | YES | Relative path imports link to the target repo `File`; bare specifiers (e.g. `react`, `@scope/pkg`) link to an `ExternalDependency` node. |
+| `EXPORTS` | YES | Links a file (and its `Module` node) to each exported symbol node. |
+| `CALLS` | YES | Resolved via: (a) same-file definitions, (b) imported names whose relative import resolves to an indexed file defining the name, (c) for C#, injected dependency type via `_field.Method()` member access mapped through the interface→implementor DI map. Ambiguous cross-file name matches with no import are dropped; the indexer returns a `skipped` count. In-repo hook calls also emit a `CALLS` edge in addition to `USES_HOOK`. |
+| `RENDERS` | YES | Resolves a JSX `<Component/>` usage to the matching `Component` node only when exactly one component matches the name; ambiguous matches are dropped. Lowercase intrinsic tags (`div`, `span`, etc.) are ignored. |
+| `USES_HOOK` | YES | Resolves to an in-repo `Hook` node, or to a minted library `Hook` node (e.g. `useState` → shared `Hook` with `props.library: true`) for hooks not defined in the repository. |
+| `STYLES_WITH` | YES | Links `className="..."` usage in TSX and `class="..."` / `<link href>` in HTML to the `StyleFile` defining that CSS class. |
+| `REQUESTS_API` | YES | Resolved by `resolveCrossLayer()` via route-template matching (URL path vs. C# `[HttpVerb]` route). |
+| `HANDLED_BY` | YES | Emitted as unresolved ref by csharp.ts; resolved by `resolveBackend()` via controller class name lookup. |
+| `DEPENDS_ON` | YES | Emitted as unresolved ref by csharp.ts (constructor params); resolved by `resolveBackend()` via `implementorByInterface` or direct name lookup. |
+| `EXTENDS` | YES | Emitted as unresolved ref by csharp.ts (non-`I`-prefixed bases); resolved by `resolveBackend()` via name lookup. |
+| `IMPLEMENTS` | Internal only | Emitted as unresolved ref by csharp.ts (`I`-prefixed bases); `resolveBackend()` records the implementor to satisfy `DEPENDS_ON` lookups but does **not** write an `IMPLEMENTS` edge to the graph. An `IMPLEMENTS` edge is emitted only in the rare case where the interface itself has a node in the graph. |
+
+### Precision caveats
+
+- **CALLS resolution scope:** same-file definitions and imports that resolve to an indexed file are matched exactly. Ambiguous cross-file matches (same function name, no import linking them) are silently dropped and counted in the `skipped` return value. C# CALLS is class-to-class via DI field dispatch (`_field.Method()`), not method-level.
+- **RENDERS resolution:** ambiguous JSX component names (multiple components share the name) are dropped rather than guessed. Intrinsic lowercase HTML tags are never matched.
+- **USES_HOOK library nodes:** hooks from third-party packages (e.g. `useState`, `useSelector`) are resolved to a shared library `Hook` node per hook name (`props.library: true`), not per package. They are deduped across the graph.
+- **STYLES_WITH:** matches `className="..."` in TSX and `class="..."` / `<link href>` in HTML against the set of class names defined in indexed `StyleFile` nodes.
+- **Route wildcard matching** has no specificity tie-breaking; ambiguous routes may produce non-deterministic `REQUESTS_API` edges.
+- **Regex-based extractors (C#, HTML, CSS):** no comment or string-literal awareness; a pattern inside a comment is treated the same as live code.
+
+**Summary of the cross-layer chain:** The primary traversal path is `Component -[REQUESTS_API]-> Endpoint -[HANDLED_BY]-> Controller -[DEPENDS_ON]-> Service`, plus `EXTENDS` on C# class hierarchies. CALLS, RENDERS, USES_HOOK, CONTAINS, IMPORTS, EXPORTS, and STYLES_WITH are now also present as real edges. This is the chain exercised by `getFrontendToBackendChain` and `getApiFlow`.
 
 ## Schema statements
 

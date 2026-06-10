@@ -65,7 +65,7 @@ program.command("watch").argument("[path]", "repo root", ".").action(async (path
     timer = setTimeout(async () => {
       try {
         const fragments = extractAll(root);
-        const { nodes, edges } = assemble(fragments);
+        const { nodes, edges } = assemble(root, fragments);
         // Full coalesced refresh: clear + reinsert keeps cross-layer edges correct.
         await store.clearGraph();
         await store.batchInsert(nodes, edges);

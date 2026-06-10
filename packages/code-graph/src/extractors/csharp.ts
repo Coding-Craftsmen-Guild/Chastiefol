@@ -73,6 +73,38 @@ export class CSharpProvider implements ExtractorProvider {
         }
       }
 
+      // Map injected/private field name -> its type, for CALLS via member access.
+      // Matches: `private readonly IOrderService _service;` and similar field declarations.
+      const fieldType = new Map<string, string>();
+      const FIELD_RE = /(?:private|protected|public|internal)\s+(?:readonly\s+)?(?<type>[\w<>]+)\s+(?<field>_?\w+)\s*[;=]/g;
+      let fmatch: RegExpExecArray | null;
+      FIELD_RE.lastIndex = 0;
+      while ((fmatch = FIELD_RE.exec(bodySlice)) !== null) {
+        fieldType.set(fmatch.groups!.field, fmatch.groups!.type);
+      }
+      // Also map ctor parameter names to their types so `_x = x;`-style fields resolve.
+      if (ctor) {
+        for (const param of ctor[1].split(",").map((s) => s.trim()).filter(Boolean)) {
+          const [ptype, pname] = param.split(/\s+/);
+          if (ptype && pname) fieldType.set(pname, ptype);
+        }
+      }
+      // Detect `_field.Method(` calls; link class -> the field's type with the method name.
+      const CALL_RE = /(?<field>_?\w+)\.(?<method>\w+)\s*\(/g;
+      let callm: RegExpExecArray | null;
+      const seenCalls = new Set<string>();
+      CALL_RE.lastIndex = 0;
+      while ((callm = CALL_RE.exec(bodySlice)) !== null) {
+        const fieldName = callm.groups!.field;
+        const method = callm.groups!.method;
+        const type = fieldType.get(fieldName);
+        if (!type) continue;
+        const key = `${type}.${method}`;
+        if (seenCalls.has(key)) continue;
+        seenCalls.add(key);
+        unresolved.push({ type: "CALLS", fromUid: classUid, target: type, props: { method } });
+      }
+
       if (isController) {
         let hm: RegExpExecArray | null;
         HTTP_RE.lastIndex = 0;

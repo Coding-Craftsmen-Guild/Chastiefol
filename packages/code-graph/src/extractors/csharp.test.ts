@@ -84,4 +84,11 @@ describe("CSharpProvider", () => {
     // cross-contamination check:
     expect(endpoints.length).toBe(2);
   });
+
+  it("emits a CALLS ref from the controller to the injected service type via _field.Method()", () => {
+    const frag = p.extract(file("OrdersController.cs"), SOURCE);
+    const call = frag.unresolved.find((u) => u.type === "CALLS" && u.target === "IOrderService");
+    expect(call).toBeTruthy();
+    expect(call?.props?.method).toBe("Find");
+  });
 });

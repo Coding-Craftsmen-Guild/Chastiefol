@@ -30,4 +30,11 @@ describe("provider registry", () => {
     expect(classes).toContain("hero");
     expect(classes).toContain("btn-primary");
   });
+  it("html extractor emits STYLES_WITH for class usage in markup", () => {
+    const html = PROVIDERS.find((p) => p.name === "html")!;
+    const frag = html.extract(mk(".html", "html"), `<div class="hero big"></div>`);
+    const styles = frag.unresolved.filter((u) => u.type === "STYLES_WITH").map((u) => u.target);
+    expect(styles).toContain("hero");
+    expect(styles).toContain("big");
+  });
 });
