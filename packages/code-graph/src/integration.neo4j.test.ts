@@ -20,6 +20,11 @@ d("live Neo4j integration", () => {
       expect(path).toContain("OrderList");
       expect(path.some((p) => p.includes("OrdersController"))).toBe(true);
       expect(path).toContain("OrderService");
+
+      // spot-check a new edge type is present in the live graph
+      const renders = await store.runQuery(
+        `MATCH (:Component {name:'OrderList'})-[:RENDERS]->(c:Component) RETURN c.name AS name`);
+      expect(renders.some((r) => r.name === "OrderRow")).toBe(true);
     } finally {
       await store.close();
     }
