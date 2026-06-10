@@ -22,14 +22,19 @@ describe("buildStructureTree", () => {
   it("creates a single Project node", () => {
     expect(nodes.filter((n) => n.kind === "Project").length).toBe(1);
   });
-  it("creates a Folder node for src/", () => {
-    expect(nodes.some((n) => n.kind === "Folder" && n.path === "src")).toBe(true);
+  it("always creates a root Folder node for the project directory", () => {
+    expect(nodes.some((n) => n.kind === "Folder")).toBe(true);
   });
-  it("emits CONTAINS Project->Folder, Folder->File, File->symbol", () => {
+  it("creates a Folder node for src/", () => {
+    expect(nodes.some((n) => n.kind === "Folder" && n.name === "src")).toBe(true);
+  });
+  it("emits CONTAINS chain: Project->rootFolder, rootFolder->src, src->File, File->symbol", () => {
     const proj = nodes.find((n) => n.kind === "Project")!;
-    const folder = nodes.find((n) => n.kind === "Folder" && n.path === "src")!;
-    expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === proj.uid && e.toUid === folder.uid)).toBe(true);
-    expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === folder.uid && e.toUid === fileUid)).toBe(true);
+    const rootFolder = nodes.find((n) => n.kind === "Folder" && n.name === "repo")!;
+    const srcFolder = nodes.find((n) => n.kind === "Folder" && n.name === "src")!;
+    expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === proj.uid && e.toUid === rootFolder.uid)).toBe(true);
+    expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === rootFolder.uid && e.toUid === srcFolder.uid)).toBe(true);
+    expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === srcFolder.uid && e.toUid === fileUid)).toBe(true);
     expect(edges.some((e) => e.type === "CONTAINS" && e.fromUid === fileUid && e.toUid === compUid)).toBe(true);
   });
 });

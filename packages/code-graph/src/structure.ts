@@ -33,6 +33,13 @@ export function buildStructureTree(
     return n;
   };
 
+  // Always emit a root folder representing the project root directory itself.
+  // This guarantees at least one Folder node even for flat (single-level) projects.
+  const rootFolder = ensureFolder(".");
+  rootFolder.path = root;
+  rootFolder.name = projectName;
+  edges.push({ type: "CONTAINS", fromUid: project.uid, toUid: rootFolder.uid });
+
   const contains = (fromUid: string, toUid: string) => {
     edges.push({ type: "CONTAINS", fromUid, toUid });
   };
@@ -43,7 +50,7 @@ export function buildStructureTree(
     const parts = f.file.split("/");
     const dirParts = parts.slice(0, -1);
 
-    let parentUid = project.uid;
+    let parentUid = rootFolder.uid;
     let acc = "";
     for (const seg of dirParts) {
       acc = acc ? `${acc}/${seg}` : seg;

@@ -28,6 +28,8 @@ export function resolveHooks(
       const inRepo = table.byName(ref.target).find((n) => n.kind === "Hook");
       const target = inRepo ?? ensureLibHook(ref.target);
       edges.push({ type: "USES_HOOK", fromUid: ref.fromUid, toUid: target.uid });
+      // In-repo hook calls also emit a CALLS edge so the call graph is complete.
+      if (inRepo) edges.push({ type: "CALLS", fromUid: ref.fromUid, toUid: inRepo.uid });
     }
   }
   return { nodes, edges };

@@ -31,16 +31,25 @@ export function resolveCalls(
     if (n.kind === "File") fileByStem.set(stem, n.path); // File node wins
   }
 
+  // Build interface->implementor map for C# interface dispatch resolution.
+  const implementorByInterface = new Map<string, string>();
+  for (const f of fragments) {
+    for (const ref of f.unresolved) {
+      if (ref.type === "IMPLEMENTS") implementorByInterface.set(ref.target, ref.fromUid);
+    }
+  }
+
   const edges: GraphEdge[] = [];
   let skipped = 0;
 
   for (const f of fragments) {
     for (const ref of f.unresolved) {
       if (ref.type !== "CALLS") continue;
-      // (c) C# field-dispatch: target is a type name -> resolve to that type's class/service node.
+      // (c) C# field-dispatch: target is a type name (possibly an interface) -> resolve to the
+      //     implementing class node, falling back to a direct name lookup.
       if (ref.props && "method" in ref.props && !("imported" in ref.props)) {
-        const target = table.byName(ref.target)[0];
-        if (target) edges.push({ type: "CALLS", fromUid: ref.fromUid, toUid: target.uid, props: ref.props });
+        const toUid = implementorByInterface.get(ref.target) ?? table.byName(ref.target)[0]?.uid;
+        if (toUid) edges.push({ type: "CALLS", fromUid: ref.fromUid, toUid, props: ref.props });
         else skipped++;
         continue;
       }
