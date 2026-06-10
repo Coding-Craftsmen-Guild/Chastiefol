@@ -1,0 +1,13 @@
+{
+  "name": "@chastiefol/runtime",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": { ".": "./dist/index.js" },
+  "dependencies": {
+    "@chastiefol/core": "0.1.0",
+    "fast-glob": "^3.3.0",
+    "ignore": "^6.0.0"
+  }
+}

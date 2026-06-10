@@ -1,0 +1,16 @@
+{
+  "name": "@chastiefol/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "code-graph": "dist/code-graph-cli.js",
+    "runtime": "dist/runtime-cli.js"
+  },
+  "dependencies": {
+    "@chastiefol/core": "0.1.0",
+    "@chastiefol/runtime": "0.1.0",
+    "@chastiefol/code-graph": "0.1.0",
+    "commander": "^12.0.0",
+    "chokidar": "^4.0.0"
+  }
+}
