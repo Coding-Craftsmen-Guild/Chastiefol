@@ -117,10 +117,10 @@ All 11 relationship types are produced as resolved edges:
 | `USES_HOOK` | YES | Resolves to an in-repo `Hook` node, or to a minted library `Hook` node (e.g. `useState` → shared `Hook` with `props.library: true`) for hooks not defined in the repository. |
 | `STYLES_WITH` | YES | Links `className="..."` usage in TSX and `class="..."` / `<link href>` in HTML to the `StyleFile` defining that CSS class. |
 | `REQUESTS_API` | YES | Resolved by `resolveCrossLayer()` via route-template matching (URL path vs. C# `[HttpVerb]` route). |
-| `HANDLED_BY` | YES | Emitted as unresolved ref by csharp.ts; resolved by `resolveLocalRefs()` via controller class name lookup. |
-| `DEPENDS_ON` | YES | Emitted as unresolved ref by csharp.ts (constructor params); resolved by `resolveLocalRefs()` via `implementorByInterface` or direct name lookup. |
-| `EXTENDS` | YES | Emitted as unresolved ref by csharp.ts (non-`I`-prefixed bases); resolved by `resolveLocalRefs()` via name lookup. |
-| `IMPLEMENTS` | Internal only | Emitted as unresolved ref by csharp.ts (`I`-prefixed bases); `resolveLocalRefs()` records the implementor to satisfy `DEPENDS_ON` lookups but does **not** write an `IMPLEMENTS` edge to the graph. An `IMPLEMENTS` edge is emitted only in the rare case where the interface itself has a node in the graph. |
+| `HANDLED_BY` | YES | Emitted as unresolved ref by csharp.ts; resolved by `resolveBackend()` via controller class name lookup. |
+| `DEPENDS_ON` | YES | Emitted as unresolved ref by csharp.ts (constructor params); resolved by `resolveBackend()` via `implementorByInterface` or direct name lookup. |
+| `EXTENDS` | YES | Emitted as unresolved ref by csharp.ts (non-`I`-prefixed bases); resolved by `resolveBackend()` via name lookup. |
+| `IMPLEMENTS` | Internal only | Emitted as unresolved ref by csharp.ts (`I`-prefixed bases); `resolveBackend()` records the implementor to satisfy `DEPENDS_ON` lookups but does **not** write an `IMPLEMENTS` edge to the graph. An `IMPLEMENTS` edge is emitted only in the rare case where the interface itself has a node in the graph. |
 
 ### Precision caveats
 
