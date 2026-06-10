@@ -64,3 +64,53 @@ describe("TsxProvider", () => {
     expect(apiRef.fromUid).toBe(comp.uid);
   });
 });
+
+const SOURCE2 = `
+import { useState } from "react";
+import OrderRow from "./OrderRow";
+import { helper } from "./util";
+
+export function useOrders() {
+  const [n] = useState(0);
+  return helper(n);
+}
+
+export default function OrderList() {
+  const data = useOrders();
+  return <div className="orders panel"><OrderRow /></div>;
+}
+`;
+
+describe("TsxProvider new emissions", () => {
+  const p = new TsxProvider();
+  const frag = () => p.extract(file("OrderList.tsx"), SOURCE2);
+
+  it("emits a Hook node for an in-repo custom hook (useOrders)", () => {
+    const hook = frag().nodes.find((n) => n.kind === "Hook" && n.name === "useOrders");
+    expect(hook).toBeTruthy();
+  });
+  it("emits EXPORTS refs for exported symbols", () => {
+    const exp = frag().unresolved.filter((u) => u.type === "EXPORTS").map((u) => u.target);
+    expect(exp).toContain("useOrders");
+    expect(exp).toContain("OrderList");
+  });
+  it("emits a RENDERS ref from the component to a rendered child component", () => {
+    const r = frag().unresolved.find((u) => u.type === "RENDERS" && u.target === "OrderRow");
+    expect(r).toBeTruthy();
+  });
+  it("does NOT emit RENDERS for lowercase intrinsic tags", () => {
+    const r = frag().unresolved.filter((u) => u.type === "RENDERS").map((u) => u.target);
+    expect(r).not.toContain("div");
+  });
+  it("emits a CALLS ref to an imported function, tagged imported with fromModule", () => {
+    const c = frag().unresolved.find((u) => u.type === "CALLS" && u.target === "helper");
+    expect(c).toBeTruthy();
+    expect(c?.props?.imported).toBe(true);
+    expect(c?.props?.fromModule).toBe("./util");
+  });
+  it("emits STYLES_WITH refs for each className token", () => {
+    const s = frag().unresolved.filter((u) => u.type === "STYLES_WITH").map((u) => u.target);
+    expect(s).toContain("orders");
+    expect(s).toContain("panel");
+  });
+});
