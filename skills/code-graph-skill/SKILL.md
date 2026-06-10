@@ -47,7 +47,7 @@ Walks the repository, extracts nodes and relationships from every supported file
 node packages/cli/dist/code-graph-cli.js watch .
 ```
 
-Watches the filesystem. When a file changes, it DETACH DELETEs existing nodes by path and re-extracts, keeping the graph in sync without a full re-index.
+Watches the filesystem. When a file changes, a 300 ms debounce timer fires and performs a **full graph refresh** (clear + reinsert all nodes and edges). See the Watch mode semantics note below.
 
 ### Configuration
 
@@ -152,23 +152,25 @@ node packages/cli/dist/code-graph-cli.js query . --tool getApiFlow --symbol "api
 
 ## Current coverage
 
-The edges produced today by the extractors and resolvers are:
+The full edge vocabulary is now emitted. All 11 relationship types are produced as resolved graph edges:
 
-- **REQUESTS_API** — React component/function `fetch`/`axios` call matched to a C# endpoint route.
+- **CONTAINS** — project/folder/file containment tree (`Project → Folder → File → symbol`).
+- **IMPORTS** — relative-path imports link to a repo `File`; bare specifiers link to an `ExternalDependency` node.
+- **EXPORTS** — file/module to each exported symbol node.
+- **CALLS** — function-to-function call edges. Resolved via same-file definitions, imports that resolve to an indexed file, and C# DI field dispatch (`_field.Method()`). Ambiguous cross-file matches with no import are dropped and counted in a `skipped` return value. In-repo hook calls emit both `CALLS` and `USES_HOOK`.
+- **RENDERS** — JSX `<Component/>` resolved to the matching `Component` node. Ambiguous names (multiple components share the name) are dropped. Lowercase intrinsic tags (`div`, `span`) are ignored.
+- **USES_HOOK** — resolves to an in-repo `Hook` node, or to a shared library `Hook` node (e.g. `useState` → `Hook` with `props.library: true`) for third-party hooks.
+- **STYLES_WITH** — links `className="..."` (TSX) and `class="..."` / `<link href>` (HTML) to the `StyleFile` defining that CSS class.
+- **REQUESTS_API** — React component/hook `fetch`/`axios` call matched to a C# endpoint route.
 - **HANDLED_BY** — C# `Endpoint` → `Controller`.
 - **DEPENDS_ON** — C# constructor injection: `Controller`/`Service` → `Service`.
 - **EXTENDS** — C# class inheritance.
 
-The following relationship types appear in the schema vocabulary but are **not currently emitted** as resolved graph edges:
+**IMPLEMENTS** is internal only: the resolution pass uses it to satisfy `DEPENDS_ON` lookups but does not write an `IMPLEMENTS` edge to the graph unless the interface itself has a node (rare).
 
-- **CALLS**, **RENDERS**, **CONTAINS** — not emitted by any extractor.
-- **EXPORTS** — not emitted by any extractor.
-- **USES_HOOK** — emitted as an unresolved ref by the TSX extractor, but no `Hook` nodes are created, so all refs drop during resolution.
-- **STYLES_WITH** — emitted as an unresolved ref by the HTML extractor (`<link href>`), but rarely resolves because the href must exactly match a stored `StyleFile` relPath.
-- **IMPORTS** — emitted as unresolved refs (module specifier strings), but module specifier strings do not match node names, so effectively all drop.
-- **IMPLEMENTS** — emitted as an unresolved ref by the C# extractor, but the resolution pass uses it only to satisfy `DEPENDS_ON` lookups; the `IMPLEMENTS` edge itself is not written to the graph.
+**Precision caveats:** CALLS drops ambiguous cross-file matches (no import linking them); the `skipped` count is returned from indexing. RENDERS drops ambiguous component names. C# CALLS is class-to-class via DI field dispatch, not method-level. Route wildcard matching has no specificity tie-breaking. The regex-based C#/HTML/CSS extractors have no comment or string-literal awareness.
 
-See [neo4j-schema.md](./neo4j-schema.md) for the full emitted-vs-declared reference table.
+See [neo4j-schema.md](./neo4j-schema.md) for the full per-relationship and per-node-kind reference table.
 
 ### Watch mode semantics
 

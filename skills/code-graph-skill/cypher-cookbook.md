@@ -106,10 +106,27 @@ RETURN n.name, n.path
 
 This returns every `Function` and `Component` node that has no inbound `CALLS`, `RENDERS`, `IMPORTS`, or `REQUESTS_API` edge. These are candidates for dead code.
 
+**Note:** `CALLS` and `RENDERS` are now real edges (produced by the TSX and C# extractors), so this query reflects actual static call and render relationships — not just the cross-layer chain.
+
 **Caveats:**
 - Entry-point components (app roots, route targets) will appear here because nothing in the graph renders them — exclude them by name or path if needed.
 - Dynamic dispatch (string-keyed calls, runtime reflection) cannot be detected by the static extractor and will cause false positives.
 - External consumers that are not part of the indexed repository will not appear as callers.
+
+---
+
+## Workflow 5: Render tree (component hierarchy)
+
+No CLI tool covers this case. Run the raw Cypher directly.
+
+### Raw Cypher
+
+```cypher
+MATCH p = (c:Component)-[:RENDERS*1..]->(d:Component)
+RETURN [n IN nodes(p) | n.name] AS tree
+```
+
+This traverses all `RENDERS` edges transitively from any root component and returns each render path as a name list. To start from a specific component, add `{name: $root}` to the first node.
 
 ---
 
